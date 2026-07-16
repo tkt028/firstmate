@@ -293,7 +293,7 @@ launch_template() {
     # does NOT suppress the interactive ghost text (verified empirically), so the env
     # var is the correct control. The dim-aware composer reader in fm-tmux-lib.sh is
     # the defense-in-depth backstop for any pane this flag cannot reach.
-    claude) printf '%s' 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude --dangerously-skip-permissions __MODELFLAG____EFFORTFLAG__"$(cat __BRIEF__)"' ;;
+    claude) printf '%s' '__CLAUDECONFIGDIR__CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude --dangerously-skip-permissions __MODELFLAG____EFFORTFLAG__"$(cat __BRIEF__)"' ;;
     codex)
       if [ "$kind" = secondmate ]; then
         printf '%s' 'codex __MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox "$(cat __BRIEF__)"'
@@ -951,6 +951,17 @@ MODELFLAG=$(model_flag_for_harness "$HARNESS" "$MODEL")
 EFFORTFLAG=$(effort_flag_for_harness "$HARNESS" "$EFFORT")
 LAUNCH=${LAUNCH//__MODELFLAG__/$MODELFLAG}
 LAUNCH=${LAUNCH//__EFFORTFLAG__/$EFFORTFLAG}
+# Hands-free multi-account auth (kunchenguid/firstmate#599, local patch): when
+# config/crew-config-dir names an authenticated Claude config dir, prefix the claude
+# launch with CLAUDE_CONFIG_DIR=<dir> so crewmates authenticate without a manual
+# relaunch. Absent knob = today's behavior (bare claude -> default config dir).
+# claude-only; the value is left unquoted so $HOME/~ expand in the crewmate pane.
+CCD_PREFIX=""
+if [ "$HARNESS" = claude ] && [ -f "$CONFIG/crew-config-dir" ]; then
+  CCD_VALUE=$(head -1 "$CONFIG/crew-config-dir" | tr -d '[:space:]')
+  [ -n "$CCD_VALUE" ] && CCD_PREFIX="CLAUDE_CONFIG_DIR=$CCD_VALUE "
+fi
+LAUNCH=${LAUNCH//__CLAUDECONFIGDIR__/$CCD_PREFIX}
 LAUNCH=${LAUNCH//__BRIEF__/$sq_brief}
 LAUNCH=${LAUNCH//__TURNEND__/$sq_turnend}
 LAUNCH=${LAUNCH//__PIEXT__/$sq_piext}
