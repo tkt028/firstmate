@@ -158,12 +158,23 @@ test_uses_ask_not_allow_or_deny() {
 # stopping the spawn on a settings dialog - the exact failure mode this library
 # exists to prevent. The hook command must also survive the shell that runs it.
 test_hostile_turnend_path_stays_valid() {
-  local path doc cmd
-  # shellcheck disable=SC2016  # single quotes are deliberate: these are hostile literal paths, not expansions
+  local path doc cmd tmproot canary
+  # Per-run canary under the suite's own temp root: a fixed /tmp name would
+  # survive a genuine regression and wedge every later run on a stale file, and
+  # would collide with another user's file on a shared runner. The canary name
+  # stays relative and is resolved by cd-ing into the temp root, so the payload
+  # carries no quotes or spaces of its own to blunt it.
+  tmproot=$(fm_test_tmproot fm-crew-settings)
+  mkdir -p "$tmproot"
+  canary=substitution-ran
+  # A substitution only escapes a naive '...' wrapper if single quotes close it
+  # around the substitution and reopen after it, so the payloads are built that
+  # way: $( ) alone stays inert inside the wrapper, and a lone unbalanced quote
+  # makes the whole line a parse error before anything can run.
   for path in \
-    "/tmp/fm crew/it's a \"quoted\" \\path/x.turn-ended" \
-    '/tmp/fm-$(touch /tmp/fm-crew-settings-pwn)/y.turn-ended' \
-    '/tmp/fm-`id`/z.turn-ended'
+    "$tmproot/fm crew/it's a \"quoted\" \\path/x.turn-ended" \
+    "$tmproot/quote'\$(touch $canary)'end/y.turn-ended" \
+    "$tmproot/quote'\`touch $canary\`'end/z.turn-ended"
   do
     doc=$(fm_crew_settings_local_json "$path")
     printf '%s' "$doc" | jq -e . >/dev/null 2>&1 \
@@ -171,11 +182,12 @@ test_hostile_turnend_path_stays_valid() {
     cmd=$(printf '%s' "$doc" | jq -r '.hooks.Stop[0].hooks[0].command')
     # The command must touch exactly that path: run it through a shell and
     # confirm the argument the shell reconstructs is the original path.
-    [ "$(eval "printf '%s' ${cmd#touch }")" = "$path" ] \
+    [ "$(cd "$tmproot" && eval "printf '%s' ${cmd#touch }")" = "$path" ] \
       || fail "hook command does not resolve to the turn-end path: $path (cmd: $cmd)"
   done
-  [ ! -e /tmp/fm-crew-settings-pwn ] \
+  [ ! -e "$tmproot/$canary" ] \
     || fail "hook command let a substitution in the turn-end path execute"
+  rm -rf "$tmproot"
   pass "turn-end paths with quotes, backslashes, and shell metacharacters stay safe"
 }
 
