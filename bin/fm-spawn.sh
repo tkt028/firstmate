@@ -884,8 +884,15 @@ if [ "$KIND" != secondmate ]; then
   case "$HARNESS" in
     claude*)
       mkdir -p "$WT/.claude"
+      # tkt-env crew merge-block (tkt028/tkt-env#1244, #1378): the never-merge verbs ride in the
+      # SAME settings.local.json as the turn-end Stop hook — a separate `cat >` would TRUNCATE the
+      # hook and blind the #1179 watcher. permissions.deny survives the crewmate's
+      # --dangerously-skip-permissions launch and is UNAPPROVABLE, so an unattended crewmate cannot
+      # merge/land; it can still push its branch + open a PR (those verbs are not gated). Coverage
+      # spans gh AND gh-axi (the tool every crewmate brief actually names) plus the tool-agnostic
+      # graphql mutations. Deliberately broader than precise — tools/firstmate/patches/README.md.
       cat > "$WT/.claude/settings.local.json" <<EOF
-{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"touch '$TURNEND'"}]}]}}
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"touch '$TURNEND'"}]}]},"permissions":{"deny":["Bash(gh pr merge:*)","Bash(gh api*pulls/*/merge*)","Bash(gh api*/merges*)","Bash(tk-feature land:*)","Bash(tk-feature-land:*)","Bash(gh-axi pr merge:*)","Bash(gh-axi api*pulls/*/merge*)","Bash(gh-axi api*/merges*)","Bash(*pr merge*)","Bash(*mergePullRequest*)","Bash(*enablePullRequestAutoMerge*)"]}}
 EOF
       exclude_path '.claude/settings.local.json'
       ;;
